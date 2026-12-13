@@ -5,6 +5,7 @@ Sprint: 3
 """
 """Estrategias y asesor para recomendar cómo reducir emisiones."""
 
+import math
 from abc import ABC, abstractmethod
 from servicios.calculadora_huella import CalculadoraHuella
 
@@ -64,16 +65,22 @@ class AsesorReduccion:
         }
 
     def tipo_mayor(self):
-        """Regresa el nombre del tipo de actividad con más emisiones."""
+        """Regresa el nombre del tipo de actividad con más emisiones.
+
+        Si no hay emisiones regresa None. Si dos tipos empatan, se queda el
+        primero en el orden de por_tipo(): ConsumoEnergetico, Transporte, Residuo.
+        """
         por_tipo = self.calculadora.por_tipo()
         if len(por_tipo) == 0:
             return None
 
         mayor_tipo = None
-        mayor_valor = -1
+        mayor_valor = 0
 
         for tipo, emisiones in por_tipo.items():
-            if emisiones > mayor_valor:
+            # Solo cambia si es mayor de verdad; diferencias de redondeo
+            # (como 119.88 contra 119.88000000000001) cuentan como empate
+            if emisiones > mayor_valor and not math.isclose(emisiones, mayor_valor, abs_tol=1e-9):
                 mayor_valor = emisiones
                 mayor_tipo = tipo
 

@@ -40,42 +40,43 @@ class GestorDB:
         self._conexion.commit()
 
     def guardar_empresa(self, empresa):
-        # Primero borra lo que ya había guardado de esa empresa,
-        # para no repetir actividades si se guarda dos veces
-        self._conexion.execute(
-            "DELETE FROM actividades WHERE empresa = ?",
-            (empresa.nombre,)
-        )
-        self._conexion.execute(
-            "DELETE FROM departamentos WHERE empresa = ?",
-            (empresa.nombre,)
-        )
-
-        # Guarda cada departamento por separado, aunque esté vacío
-        for departamento in empresa.departamentos:
+        # Todo el guardado va en una sola transacción: "with self._conexion"
+        # confirma (commit) si todo sale bien y deshace (rollback) si algo
+        # falla a la mitad, así nunca queda guardada solo una parte.
+        with self._conexion:
+            # Primero borra lo que ya había guardado de esa empresa,
+            # para no repetir actividades si se guarda dos veces
             self._conexion.execute(
-                "INSERT INTO departamentos (empresa, nombre) VALUES (?, ?)",
-                (empresa.nombre, departamento.nombre)
+                "DELETE FROM actividades WHERE empresa = ?",
+                (empresa.nombre,)
+            )
+            self._conexion.execute(
+                "DELETE FROM departamentos WHERE empresa = ?",
+                (empresa.nombre,)
             )
 
-        # Recorre cada departamento y cada actividad, y guarda una fila por actividad
-        for departamento in empresa.departamentos:
-            for actividad in departamento.actividades:
-                # Solo Transporte y Residuo tienen tipo; el consumo de luz no
-                tipo = ""
-                if isinstance(actividad, Transporte) or isinstance(actividad, Residuo):
-                    tipo = actividad.tipo
-
+            # Guarda cada departamento por separado, aunque esté vacío
+            for departamento in empresa.departamentos:
                 self._conexion.execute(
-                    "INSERT INTO actividades "
-                    "(empresa, departamento, clase, descripcion, cantidad, tipo) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-                    (empresa.nombre, departamento.nombre, type(actividad).__name__,
-                     actividad.descripcion, actividad.cantidad, tipo)
+                    "INSERT INTO departamentos (empresa, nombre) VALUES (?, ?)",
+                    (empresa.nombre, departamento.nombre)
                 )
 
-        # Confirma los cambios en el archivo
-        self._conexion.commit()
+            # Recorre cada departamento y cada actividad, y guarda una fila por actividad
+            for departamento in empresa.departamentos:
+                for actividad in departamento.actividades:
+                    # Solo Transporte y Residuo tienen tipo; el consumo de luz no
+                    tipo = ""
+                    if isinstance(actividad, Transporte) or isinstance(actividad, Residuo):
+                        tipo = actividad.tipo
+
+                    self._conexion.execute(
+                        "INSERT INTO actividades "
+                        "(empresa, departamento, clase, descripcion, cantidad, tipo) "
+                        "VALUES (?, ?, ?, ?, ?, ?)",
+                        (empresa.nombre, departamento.nombre, type(actividad).__name__,
+                         actividad.descripcion, actividad.cantidad, tipo)
+                    )
 
     def cargar_empresa(self, nombre):
         # Crea una empresa nueva y la va llenando con lo que hay en la tabla
@@ -83,7 +84,7 @@ class GestorDB:
 
         # Primero crea todos los departamentos guardados, incluso los vacíos
         departamentos = self._conexion.execute(
-            "SELECT nombre FROM departamentos WHERE empresa = ?",
+            "SELECT nombre FROM departamentos WHERE empresa = ? ORDER BY rowid",
             (nombre,)
         ).fetchall()
         for fila in departamentos:
@@ -91,7 +92,7 @@ class GestorDB:
 
         filas = self._conexion.execute(
             "SELECT departamento, clase, descripcion, cantidad, tipo "
-            "FROM actividades WHERE empresa = ?",
+            "FROM actividades WHERE empresa = ? ORDER BY id",
             (nombre,)
         ).fetchall()
 

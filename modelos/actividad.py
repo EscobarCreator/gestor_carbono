@@ -3,6 +3,7 @@
 Responsable: Ian
 Sprint: 2
 """
+import math
 from abc import ABC, abstractmethod
 
 
@@ -15,6 +16,9 @@ class Actividad(ABC):
         # True y False no cuentan como cantidad (en Python True vale 1)
         if isinstance(cantidad, bool) or not isinstance(cantidad, (int, float)) or cantidad < 0:
             raise ValueError("La cantidad debe ser un número positivo")
+        # float("nan") y float("inf") son números para Python, pero no son cantidades reales
+        if not math.isfinite(cantidad):
+            raise ValueError("La cantidad debe ser un número finito")
         self._descripcion = str(descripcion).strip()
         self._cantidad = cantidad
 
@@ -49,7 +53,7 @@ class ConsumoEnergetico(Actividad):
 class Transporte(Actividad):
     """Combustible consumido por vehículos, medido en litros."""
 
-    FACTORES = {"gasolina": 2.32, "diesel": 2.70}  # kg CO2e por litro, EPA 2025, Tabla 2
+    FACTORES = {"gasolina": 2.32, "diesel": 2.70}  # kg CO2 por litro (solo CO2), EPA 2025, Tabla 2
 
     def __init__(self, descripcion, litros, tipo):
         super().__init__(descripcion, litros)
@@ -74,7 +78,7 @@ class Residuo(Actividad):
 
     def __init__(self, descripcion, kg, tipo):
         super().__init__(descripcion, kg)
-        # Se limpia el tipo: " Gasolina " queda como "gasolina"
+        # Se limpia el tipo: " Relleno " queda como "relleno"
         tipo = str(tipo).strip().lower()
         if tipo not in self.FACTORES:
             raise ValueError(f"Tipo de residuo no válido: {tipo}")
