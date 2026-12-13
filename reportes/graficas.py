@@ -77,10 +77,11 @@ def grafica_tipos(empresa, mostrar=True):
 
     figura = _nueva_figura((7, 6), mostrar)
     ejes = figura.add_subplot(111)
-    ejes.pie(valores, labels=etiquetas, autopct="%1.1f%%", startangle=90,
+    # startangle=0 deja los pedazos chicos a la derecha, lejos del título
+    ejes.pie(valores, labels=etiquetas, autopct="%1.1f%%", startangle=0,
              colors=[COLORES_TIPO[clave] for clave in claves],
              wedgeprops={"edgecolor": "white"})
     ejes.set_title(f"Emisiones por tipo · {empresa.nombre}\n"
-                   f"Total: {calc.total():,.1f} kg CO2e")
+                   f"Total: {calc.total():,.1f} kg CO2e", pad=18)
     ejes.axis("equal")
     return _terminar(figura, mostrar)
