@@ -1,7 +1,7 @@
 """Clase GestorDB: guarda y carga las actividades de una empresa en SQLite.
 
 Responsable: Juan Carlos
-Sprint: 2
+Sprint: 2 y 3
 """
 
 import sqlite3
@@ -29,6 +29,14 @@ class GestorDB:
             "cantidad REAL, "
             "tipo TEXT)"
         )
+
+        # Tabla aparte para los departamentos, así se guardan
+        # aunque todavía no tengan actividades
+        self._conexion.execute(
+            "CREATE TABLE IF NOT EXISTS departamentos ("
+            "empresa TEXT, "
+            "nombre TEXT)"
+        )
         self._conexion.commit()
 
     def guardar_empresa(self, empresa):
@@ -38,6 +46,17 @@ class GestorDB:
             "DELETE FROM actividades WHERE empresa = ?",
             (empresa.nombre,)
         )
+        self._conexion.execute(
+            "DELETE FROM departamentos WHERE empresa = ?",
+            (empresa.nombre,)
+        )
+
+        # Guarda cada departamento por separado, aunque esté vacío
+        for departamento in empresa.departamentos:
+            self._conexion.execute(
+                "INSERT INTO departamentos (empresa, nombre) VALUES (?, ?)",
+                (empresa.nombre, departamento.nombre)
+            )
 
         # Recorre cada departamento y cada actividad, y guarda una fila por actividad
         for departamento in empresa.departamentos:
@@ -61,6 +80,14 @@ class GestorDB:
     def cargar_empresa(self, nombre):
         # Crea una empresa nueva y la va llenando con lo que hay en la tabla
         empresa = Empresa(nombre)
+
+        # Primero crea todos los departamentos guardados, incluso los vacíos
+        departamentos = self._conexion.execute(
+            "SELECT nombre FROM departamentos WHERE empresa = ?",
+            (nombre,)
+        ).fetchall()
+        for fila in departamentos:
+            empresa.agregar_departamento(Departamento(fila[0]))
 
         filas = self._conexion.execute(
             "SELECT departamento, clase, descripcion, cantidad, tipo "
