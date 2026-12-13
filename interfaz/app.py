@@ -2,16 +2,23 @@
 
 Responsable: Angel
 Sprint: 2-3
+Se ejecuta con: python -m interfaz.app
+Usa las mismas clases y factores que el menú de consola (main.py).
 """
 
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 
-from modelos.empresa import Empresa, Departamento
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+
+from modelos.empresa import Empresa
+from modelos.departamento import Departamento
 from modelos.actividad import ConsumoEnergetico, Transporte, Residuo
 from servicios.calculadora_huella import CalculadoraHuella
+from servicios.estrategias_reduccion import AsesorReduccion
 from datos.gestor_db import GestorDB
 from reportes.graficas import grafica_departamentos, grafica_tipos
+from reportes.generador_reportes import GeneradorReportes
 
 # Ventana principal
 ventana = tk.Tk()
@@ -47,8 +54,22 @@ def boton_menu():
     ).pack(pady=15)
 
 
+NOMBRES_TIPO = GeneradorReportes.NOMBRES_TIPO  # "ConsumoEnergetico" -> "Luz", etc.
+
+
 def obtener_nombres_departamentos():
     return [d.nombre for d in empresa_actual.departamentos]
+
+
+def mostrar_figura(figura, titulo_ventana):
+    """Muestra una figura de Matplotlib en una ventana hija de Tkinter."""
+    hija = tk.Toplevel(ventana)
+    hija.title(titulo_ventana)
+    lienzo = FigureCanvasTkAgg(figura, master=hija)
+    lienzo.draw()
+    NavigationToolbar2Tk(lienzo, hija)  # barra para guardar o hacer zoom
+    lienzo.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+    return hija
 
 
 # PANTALLA 1: MENÚ
@@ -101,10 +122,17 @@ def menu():
         global empresa_actual
         try:
             cargada = db.cargar_empresa(empresa_actual.nombre)
-            if cargada is None:
+            # cargar_empresa() regresa una empresa vacía si no hay nada guardado;
+            # en ese caso se conservan los datos que ya están en pantalla
+            if len(cargada.departamentos) == 0:
                 raise ValueError(
-                    f"No se encontró la empresa '{empresa_actual.nombre}' en carbono.db."
+                    f"No hay datos guardados de '{empresa_actual.nombre}' en carbono.db."
                 )
+            if len(empresa_actual.departamentos) > 0 and not messagebox.askyesno(
+                "Cargar",
+                "Los datos que están en pantalla se reemplazarán por los guardados. ¿Continuar?"
+            ):
+                return
             empresa_actual = cargada
             messagebox.showinfo(
                 "Cargado",
@@ -280,9 +308,13 @@ def actividad():
             if dep is None:
                 raise ValueError("Departamento no encontrado.")
 
-            cantidad = float(entrada_cantidad.get())
-            if cantidad <= 0:
-                raise ValueError("La cantidad debe ser mayor a cero.")
+            try:
+                cantidad = float(entrada_cantidad.get())
+            except ValueError:
+                # float() da un error en inglés; lo cambiamos por uno en español
+                raise ValueError("La cantidad debe ser un número (por ejemplo 1200).")
+            # Las demás reglas (negativos, infinito) las revisa la clase Actividad,
+            # igual que en el menú de consola
 
             if not descripcion:
                 descripcion = f"{clase} ({tipo})"
@@ -338,7 +370,7 @@ def resultados():
     ).pack(pady=10)
 
     mayor = calc.departamento_mayor()
-    if mayor is not None:
+    if mayor is not None and total_emisiones > 0:
         nombre_mayor = mayor.nombre if hasattr(mayor, "nombre") else str(mayor)
         emisiones_mayor = (
             mayor.calcular_emisiones()
@@ -356,20 +388,19 @@ def resultados():
         fg=oscuro, bg="white"
     ).pack(pady=5)
 
+    totales_dep = calc.por_departamento()
     tk.Label(
         ventana, text="Desglose por departamento:",
         font=("Arial", 13),
         fg=oscuro, bg="white"
-    ).pack(pady=10)
-
-    totales_dep = calc.por_departamento()
+    ).pack(pady=(10, 2))
     if totales_dep:
         for dep, total_dep in totales_dep.items():
             tk.Label(
                 ventana,
                 text=f"{dep}: {total_dep:.2f} kg CO2e",
                 bg="white", font=("Arial", 11)
-            ).pack(pady=3)
+            ).pack(pady=1)
     else:
         tk.Label(
             ventana,
@@ -377,19 +408,48 @@ def resultados():
             bg="white", fg="gray"
         ).pack(pady=5)
 
-    # Botones para abrir gráficas de Matplotlib
+    tk.Label(
+        ventana, text="Desglose por tipo:",
+        font=("Arial", 13),
+        fg=oscuro, bg="white"
+    ).pack(pady=(10, 2))
+    for clave, total_tipo in calc.por_tipo().items():
+        tk.Label(
+            ventana,
+            text=f"{NOMBRES_TIPO.get(clave, clave)}: {total_tipo:.2f} kg CO2e",
+            bg="white", font=("Arial", 11)
+        ).pack(pady=1)
+
+    # Botones para abrir gráficas de Matplotlib y generar el reporte
     frame_graficas = tk.Frame(ventana, bg="white")
-    frame_graficas.pack(pady=20)
+    frame_graficas.pack(pady=15)
 
     def abrir_grafica_departamentos():
         try:
-            grafica_departamentos(empresa_actual)
+            figura = grafica_departamentos(empresa_actual, mostrar=False)
+            mostrar_figura(figura, "Gráfica por departamento")
         except ValueError as e:
             messagebox.showerror("Error", str(e))
 
     def abrir_grafica_tipos():
         try:
-            grafica_tipos(empresa_actual)
+            figura = grafica_tipos(empresa_actual, mostrar=False)
+            mostrar_figura(figura, "Gráfica por tipo")
+        except ValueError as e:
+            messagebox.showerror("Error", str(e))
+
+    def guardar_reporte():
+        ruta = filedialog.asksaveasfilename(
+            title="Guardar reporte",
+            defaultextension=".txt",
+            initialfile="reporte_carbono.txt",
+            filetypes=[("Archivo de texto", "*.txt")]
+        )
+        if not ruta:
+            return  # el usuario canceló
+        try:
+            GeneradorReportes(empresa_actual).guardar_txt(ruta)
+            messagebox.showinfo("Reporte", f"Reporte guardado en:\n{ruta}")
         except ValueError as e:
             messagebox.showerror("Error", str(e))
 
@@ -406,6 +466,13 @@ def resultados():
         width=24,
         command=abrir_grafica_tipos
     ).grid(row=0, column=1, padx=10)
+
+    tk.Button(
+        frame_graficas,
+        text="Generar reporte .txt",
+        width=24,
+        command=guardar_reporte
+    ).grid(row=0, column=2, padx=10)
 
     boton_menu()
 
@@ -425,23 +492,20 @@ def recomendaciones():
         fg=oscuro, bg="white"
     ).pack(pady=15)
 
-    if total_emisiones == 0:
+    # Las recomendaciones salen de AsesorReduccion (patrón Strategy), igual que en la consola
+    asesor = AsesorReduccion(empresa_actual)
+    tipo = asesor.tipo_mayor()
+    if total_emisiones == 0 or tipo is None:
         mensajes = [
             "No hay emisiones registradas todavía. Registra actividades o carga una empresa desde la base de datos para generar recomendaciones."
         ]
     else:
-        por_tipo = calc.por_tipo()
-        tipo_mayor = max(por_tipo, key=por_tipo.get)
-        sugerencias_tipo = {
-            "ConsumoEnergetico": "Tu mayor fuente de emisiones es el consumo eléctrico. Prioriza iluminación LED, apagado automático de equipos y revisión de horarios pico.",
-            "Transporte": "Tu mayor fuente de emisiones es el transporte. Optimiza rutas de reparto, mantén la presión de neumáticos y evalúa vehículos híbridos o eléctricos.",
-            "Residuo": "Tu mayor fuente de emisiones son los residuos. Incrementa la separación en origen y redirige desechos de relleno sanitario hacia reciclaje.",
-        }
         mensajes = [
             f"Huella total actual: {total_emisiones:.2f} kg CO2e.",
-            sugerencias_tipo.get(tipo_mayor, ""),
-            "Establece metas trimestrales por departamento y monitorea los avances en las gráficas.",
+            f"Tu mayor fuente de emisiones es: {NOMBRES_TIPO.get(tipo, tipo)} "
+            f"({calc.por_tipo()[tipo]:.2f} kg CO2e). Consejos:",
         ]
+        mensajes += [f"• {consejo}" for consejo in asesor.recomendaciones()]
 
     for msg in mensajes:
         if msg:
@@ -453,6 +517,14 @@ def recomendaciones():
             ).pack(pady=12)
 
     boton_menu()
+
+
+def cerrar_ventana():
+    db.cerrar()
+    ventana.destroy()
+
+
+ventana.protocol("WM_DELETE_WINDOW", cerrar_ventana)
 
 
 if __name__ == "__main__":
