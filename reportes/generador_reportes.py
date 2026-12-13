@@ -80,11 +80,13 @@ class GeneradorReportes:
 
     def guardar_txt(self, ruta="reporte_carbono.txt"):
         """Guarda el reporte en un archivo .txt con UTF-8 y regresa la ruta usada."""
+        if ruta is None or isinstance(ruta, bool):
+            raise ValueError(f"No se pudo guardar el reporte en: {ruta}")
         texto = self.generar_texto()
         try:
             with open(ruta, "w", encoding="utf-8") as archivo:
                 archivo.write(texto)
-        except OSError as error:
+        except (OSError, TypeError) as error:
             # El menú y la ventana atrapan ValueError y muestran el mensaje
             raise ValueError(f"No se pudo guardar el reporte en: {ruta}") from error
         return ruta

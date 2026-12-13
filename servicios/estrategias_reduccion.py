@@ -1,9 +1,8 @@
-"""Estrategias de reduccion (patron Strategy).
+"""Estrategias y asesor para recomendar cómo reducir emisiones (patrón Strategy).
 
 Responsable: Ian
 Sprint: 3
 """
-"""Estrategias y asesor para recomendar cómo reducir emisiones."""
 
 import math
 from abc import ABC, abstractmethod

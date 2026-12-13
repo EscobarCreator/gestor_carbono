@@ -100,9 +100,13 @@ def ver_total(empresa):
     calculadora = CalculadoraHuella(empresa)
     print(f"\nTotal de {empresa.nombre}: {calculadora.total():.1f} kg CO2e")
 
+    if not empresa.departamentos:
+        print("Todavía no hay departamentos.")
+        return
+
     mayor = calculadora.departamento_mayor()
     if mayor is None:
-        print("Todavía no hay departamentos.")
+        print("Departamento con más emisiones: Sin datos")
     else:
         print(f"Departamento con más emisiones: {mayor.nombre} "
               f"({mayor.calcular_emisiones():.1f} kg CO2e)")

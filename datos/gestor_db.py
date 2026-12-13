@@ -114,8 +114,10 @@ class GestorDB:
                 actividad = ConsumoEnergetico(descripcion, cantidad)
             elif clase == "Transporte":
                 actividad = Transporte(descripcion, cantidad, tipo)
-            else:
+            elif clase == "Residuo":
                 actividad = Residuo(descripcion, cantidad, tipo)
+            else:
+                raise ValueError(f"Tipo de actividad no válido en la base de datos: {clase}")
 
             departamento.agregar_actividad(actividad)
 
