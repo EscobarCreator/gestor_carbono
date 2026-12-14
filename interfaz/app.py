@@ -2,44 +2,50 @@
 
 Responsable: Angel
 Sprint: 2-3
+Se ejecuta con: python -m interfaz.app
+Usa las mismas clases y factores que el menú de consola (main.py).
 """
 
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
+
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+
+from modelos.empresa import Empresa
+from modelos.departamento import Departamento
+from modelos.actividad import ConsumoEnergetico, Transporte, Residuo
+from servicios.calculadora_huella import CalculadoraHuella
+from servicios.estrategias_reduccion import AsesorReduccion
+from datos.gestor_db import GestorDB
+from reportes.graficas import grafica_departamentos, grafica_tipos
+from reportes.generador_reportes import GeneradorReportes
 
 # Ventana principal
 ventana = tk.Tk()
 ventana.title("Sistema de emisiones CO2")
-ventana.geometry("850x650")
+ventana.geometry("850x700")
 ventana.configure(bg="white")
 
 azul = "#087F91"
 oscuro = "#164C56"
 
-# Datos del sistema
-departamentos = []
-actividades = []
-nombre_empresa = ""
+# Estado real del sistema
+empresa_actual = Empresa("EcoMex S.A.")
+db = GestorDB()
 
-# Factores de ejemplo (no oficiales)
-factores = {
-    "gasolina": 2.31,
-    "diesel": 2.68,
-    "relleno": 0.50,
-    "reciclaje": 0.10,
-    "electricidad": 0.40
-}
 
 def limpiar():
     for elemento in ventana.winfo_children():
         elemento.destroy()
+
 
 def titulo(texto):
     tk.Label(
         ventana, text=texto,
         font=("Arial", 20, "bold"),
         fg=azul, bg="white"
-    ).pack(pady=25)
+    ).pack(pady=20)
+
 
 def boton_menu():
     tk.Button(
@@ -47,8 +53,24 @@ def boton_menu():
         width=15, command=menu
     ).pack(pady=15)
 
-def calcular_total():
-    return sum(a["co2"] for a in actividades)
+
+NOMBRES_TIPO = GeneradorReportes.NOMBRES_TIPO  # "ConsumoEnergetico" -> "Luz", etc.
+
+
+def obtener_nombres_departamentos():
+    return [d.nombre for d in empresa_actual.departamentos]
+
+
+def mostrar_figura(figura, titulo_ventana):
+    """Muestra una figura de Matplotlib en una ventana hija de Tkinter."""
+    hija = tk.Toplevel(ventana)
+    hija.title(titulo_ventana)
+    lienzo = FigureCanvasTkAgg(figura, master=hija)
+    lienzo.draw()
+    NavigationToolbar2Tk(lienzo, hija)  # barra para guardar o hacer zoom
+    lienzo.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+    return hija
+
 
 # PANTALLA 1: MENÚ
 def menu():
@@ -56,16 +78,23 @@ def menu():
     titulo("MENÚ")
 
     tk.Label(
+        ventana,
+        text=f"Empresa activa: {empresa_actual.nombre}",
+        font=("Arial", 13, "bold"),
+        fg=oscuro, bg="white"
+    ).pack(pady=5)
+
+    tk.Label(
         ventana, text="Selecciona una opción:",
-        font=("Arial", 13),
+        font=("Arial", 12),
         fg=oscuro, bg="white"
     ).pack(pady=10)
 
     opciones = [
         ("1. Inicio / Empresa", empresa),
         ("2. Registrar actividad", actividad),
-        ("3. Resultados", resultados),
-        ("4. Recomendaciones", recomendaciones)
+        ("3. Resultados y gráficas", resultados),
+        ("4. Recomendaciones", recomendaciones),
     ]
 
     for texto, funcion in opciones:
@@ -73,7 +102,58 @@ def menu():
             ventana, text=texto,
             width=30, height=2,
             command=funcion
-        ).pack(pady=10)
+        ).pack(pady=8)
+
+    # Botones de persistencia en SQLite
+    frame_db = tk.Frame(ventana, bg="white")
+    frame_db.pack(pady=15)
+
+    def guardar_bd():
+        try:
+            db.guardar_empresa(empresa_actual)
+            messagebox.showinfo(
+                "Guardado",
+                f"Datos de '{empresa_actual.nombre}' guardados en carbono.db."
+            )
+        except Exception as e:
+            messagebox.showerror("Error", str(e))
+
+    def cargar_bd():
+        global empresa_actual
+        try:
+            cargada = db.cargar_empresa(empresa_actual.nombre)
+            # cargar_empresa() regresa una empresa vacía si no hay nada guardado;
+            # en ese caso se conservan los datos que ya están en pantalla
+            if len(cargada.departamentos) == 0:
+                raise ValueError(
+                    f"No hay datos guardados de '{empresa_actual.nombre}' en carbono.db."
+                )
+            if len(empresa_actual.departamentos) > 0 and not messagebox.askyesno(
+                "Cargar",
+                "Los datos que están en pantalla se reemplazarán por los guardados. ¿Continuar?"
+            ):
+                return
+            empresa_actual = cargada
+            messagebox.showinfo(
+                "Cargado",
+                f"Se cargó '{empresa_actual.nombre}' con {len(empresa_actual.departamentos)} departamento(s)."
+            )
+            menu()
+        except ValueError as e:
+            messagebox.showerror("Error", str(e))
+        except Exception as e:
+            messagebox.showerror("Error", str(e))
+
+    tk.Button(
+        frame_db, text="Guardar en BD",
+        width=16, command=guardar_bd
+    ).grid(row=0, column=0, padx=8)
+
+    tk.Button(
+        frame_db, text="Cargar de BD",
+        width=16, command=cargar_bd
+    ).grid(row=0, column=1, padx=8)
+
 
 # PANTALLA 2: EMPRESA
 def empresa():
@@ -86,8 +166,31 @@ def empresa():
     ).pack()
 
     entrada_nombre = tk.Entry(ventana, width=40)
-    entrada_nombre.insert(0, nombre_empresa)
-    entrada_nombre.pack(pady=10)
+    entrada_nombre.insert(0, empresa_actual.nombre)
+    entrada_nombre.pack(pady=8)
+
+    def actualizar_nombre():
+        global empresa_actual
+        try:
+            nuevo_nombre = entrada_nombre.get().strip()
+            if not nuevo_nombre:
+                raise ValueError("El nombre de la empresa no puede estar vacío.")
+            if nuevo_nombre != empresa_actual.nombre:
+                nueva_empresa = Empresa(nuevo_nombre)
+                for dep in empresa_actual.departamentos:
+                    nueva_empresa.agregar_departamento(dep)
+                empresa_actual = nueva_empresa
+            messagebox.showinfo(
+                "Empresa",
+                f"Empresa activa: {empresa_actual.nombre}"
+            )
+        except ValueError as e:
+            messagebox.showerror("Error", str(e))
+
+    tk.Button(
+        ventana, text="Guardar nombre de empresa",
+        command=actualizar_nombre
+    ).pack(pady=5)
 
     tk.Label(
         ventana, text="Lista de departamentos:",
@@ -97,39 +200,41 @@ def empresa():
     lista = tk.Listbox(ventana, width=45, height=6)
     lista.pack()
 
-    for departamento in departamentos:
-        lista.insert(tk.END, departamento)
+    for dep in empresa_actual.departamentos:
+        lista.insert(tk.END, dep.nombre)
 
     entrada_departamento = tk.Entry(ventana, width=40)
-    entrada_departamento.pack(pady=10)
+    entrada_departamento.pack(pady=8)
 
     def agregar():
-        global nombre_empresa
+        try:
+            nuevo = entrada_departamento.get().strip()
+            if not nuevo:
+                raise ValueError("Escribe el nombre del departamento.")
+            if empresa_actual.buscar_departamento(nuevo) is not None:
+                raise ValueError(f"El departamento '{nuevo}' ya existe.")
 
-        nombre_empresa = entrada_nombre.get().strip()
-        nuevo = entrada_departamento.get().strip()
-
-        if nuevo and nuevo not in departamentos:
-            departamentos.append(nuevo)
-            lista.insert(tk.END, nuevo)
+            dep = Departamento(nuevo)
+            empresa_actual.agregar_departamento(dep)
+            lista.insert(tk.END, dep.nombre)
             entrada_departamento.delete(0, tk.END)
-        else:
-            messagebox.showwarning(
-                "Aviso",
-                "Escribe un departamento nuevo."
-            )
+        except ValueError as e:
+            messagebox.showerror("Error", str(e))
 
     tk.Button(
         ventana, text="Agregar departamento",
         command=agregar
-    ).pack(pady=10)
+    ).pack(pady=8)
 
     boton_menu()
+
 
 # PANTALLA 3: REGISTRAR ACTIVIDAD
 def actividad():
     limpiar()
     titulo("REGISTRAR ACTIVIDAD")
+
+    calc = CalculadoraHuella(empresa_actual)
 
     formulario = tk.Frame(ventana, bg="white")
     formulario.pack(pady=5)
@@ -142,7 +247,7 @@ def actividad():
 
     campo("Departamento:", 0)
     combo_departamento = ttk.Combobox(
-        formulario, values=departamentos,
+        formulario, values=obtener_nombres_departamentos(),
         width=35, state="readonly"
     )
     combo_departamento.grid(row=0, column=1)
@@ -165,63 +270,69 @@ def actividad():
         opciones = {
             "Luz": ["electricidad"],
             "Transporte": ["gasolina", "diesel"],
-            "Residuo": ["relleno", "reciclaje"]
+            "Residuo": ["relleno", "reciclaje"],
         }
-        combo_tipo["values"] = opciones.get(
-            combo_clase.get(), []
-        )
-        combo_tipo.set("")
+        valores = opciones.get(combo_clase.get(), [])
+        combo_tipo["values"] = valores
+        combo_tipo.set(valores[0] if len(valores) == 1 else "")
 
     combo_clase.bind("<<ComboboxSelected>>", cambiar_tipos)
 
     campo("Descripción:", 3)
-    entrada_descripcion = tk.Entry(
-        formulario, width=38
-    )
+    entrada_descripcion = tk.Entry(formulario, width=38)
     entrada_descripcion.grid(row=3, column=1)
 
-    campo("Cantidad:", 4)
-    entrada_cantidad = tk.Entry(
-        formulario, width=38
-    )
+    campo("Cantidad (kWh / L / kg):", 4)
+    entrada_cantidad = tk.Entry(formulario, width=38)
     entrada_cantidad.grid(row=4, column=1)
 
     etiqueta_total = tk.Label(
         ventana,
-        text=f"Total de CO2: {calcular_total():.2f} kg",
+        text=f"Total de CO2: {calc.total():.2f} kg CO2e",
         font=("Arial", 13, "bold"),
         fg=azul, bg="white"
     )
     etiqueta_total.pack(pady=15)
 
     def guardar():
-        departamento = combo_departamento.get()
+        nombre_dep = combo_departamento.get()
         clase = combo_clase.get()
         tipo = combo_tipo.get()
         descripcion = entrada_descripcion.get().strip()
 
         try:
-            cantidad = float(entrada_cantidad.get())
+            if not nombre_dep or not clase or not tipo:
+                raise ValueError("Completa departamento, clase y tipo.")
 
-            if not departamento or not clase or not tipo:
-                raise ValueError
+            dep = empresa_actual.buscar_departamento(nombre_dep)
+            if dep is None:
+                raise ValueError("Departamento no encontrado.")
 
-            if cantidad <= 0:
-                raise ValueError
+            try:
+                cantidad = float(entrada_cantidad.get())
+            except ValueError:
+                # float() da un error en inglés; lo cambiamos por uno en español
+                raise ValueError("La cantidad debe ser un número (por ejemplo 1200).")
+            # Las demás reglas (negativos, infinito) las revisa la clase Actividad,
+            # igual que en el menú de consola
 
-            co2 = cantidad * factores[tipo]
+            if not descripcion:
+                descripcion = f"{clase} ({tipo})"
 
-            actividades.append({
-                "departamento": departamento,
-                "clase": clase,
-                "tipo": tipo,
-                "descripcion": descripcion,
-                "cantidad": cantidad,
-                "co2": co2
-            })
+            if clase == "Luz":
+                nueva_actividad = ConsumoEnergetico(descripcion, cantidad)
+            elif clase == "Transporte":
+                nueva_actividad = Transporte(descripcion, cantidad, tipo)
+            elif clase == "Residuo":
+                nueva_actividad = Residuo(descripcion, cantidad, tipo)
+            else:
+                raise ValueError("Clase de actividad no válida.")
 
+            dep.agregar_actividad(nueva_actividad)
+
+            nuevo_total = CalculadoraHuella(empresa_actual).total()
             etiqueta_total.config(
-                text=f"Total de CO2: {calcular_total():.2f} kg"
+                text=f"Total de CO2: {nuevo_total:.2f} kg CO2e"
             )
 
             entrada_descripcion.delete(0, tk.END)
@@ -229,14 +340,11 @@ def actividad():
 
             messagebox.showinfo(
                 "Guardado",
-                "Actividad registrada correctamente."
+                f"Actividad registrada: {nueva_actividad.calcular_emisiones():.2f} kg CO2e."
             )
 
-        except ValueError:
-            messagebox.showerror(
-                "Error",
-                "Completa los campos e introduce una cantidad positiva."
-            )
+        except ValueError as e:
+            messagebox.showerror("Error", str(e))
 
     tk.Button(
         ventana, text="Guardar",
@@ -245,104 +353,180 @@ def actividad():
 
     boton_menu()
 
-# PANTALLA 4: RESULTADOS
+
+# PANTALLA 4: RESULTADOS Y GRÁFICAS
 def resultados():
     limpiar()
     titulo("RESULTADOS")
 
+    calc = CalculadoraHuella(empresa_actual)
+    total_emisiones = calc.total()
+
     tk.Label(
         ventana,
-        text=f"Total de CO2: {calcular_total():.2f} kg",
+        text=f"Total de {empresa_actual.nombre}: {total_emisiones:.2f} kg CO2e",
         font=("Arial", 16, "bold"),
         fg=azul, bg="white"
-    ).pack(pady=15)
-
-    tk.Label(
-        ventana, text="Total de CO2 por departamentos:",
-        font=("Arial", 13),
-        fg=oscuro, bg="white"
     ).pack(pady=10)
 
-    totales = {}
+    mayor = calc.departamento_mayor()
+    if mayor is not None and total_emisiones > 0:
+        nombre_mayor = mayor.nombre if hasattr(mayor, "nombre") else str(mayor)
+        emisiones_mayor = (
+            mayor.calcular_emisiones()
+            if hasattr(mayor, "calcular_emisiones")
+            else calc.por_departamento().get(nombre_mayor, 0.0)
+        )
+        texto_mayor = f"Departamento con más emisiones: {nombre_mayor} ({emisiones_mayor:.2f} kg CO2e)"
+    else:
+        texto_mayor = "Departamento con más emisiones: Sin datos"
 
-    for a in actividades:
-        dep = a["departamento"]
-        totales[dep] = totales.get(dep, 0) + a["co2"]
+    tk.Label(
+        ventana,
+        text=texto_mayor,
+        font=("Arial", 12, "bold"),
+        fg=oscuro, bg="white"
+    ).pack(pady=5)
 
-    for dep, total in totales.items():
+    totales_dep = calc.por_departamento()
+    tk.Label(
+        ventana, text="Desglose por departamento:",
+        font=("Arial", 13),
+        fg=oscuro, bg="white"
+    ).pack(pady=(10, 2))
+    if totales_dep:
+        for dep, total_dep in totales_dep.items():
+            tk.Label(
+                ventana,
+                text=f"{dep}: {total_dep:.2f} kg CO2e",
+                bg="white", font=("Arial", 11)
+            ).pack(pady=1)
+    else:
         tk.Label(
             ventana,
-            text=f"{dep}: {total:.2f} kg CO2",
-            bg="white"
+            text="Aún no hay departamentos o actividades registradas.",
+            bg="white", fg="gray"
         ).pack(pady=5)
 
     tk.Label(
-        ventana,
-        text="Gráfica de emisiones por departamento",
-        font=("Arial", 13, "bold"),
-        bg="white", fg=oscuro
-    ).pack(pady=15)
+        ventana, text="Desglose por tipo:",
+        font=("Arial", 13),
+        fg=oscuro, bg="white"
+    ).pack(pady=(10, 2))
+    for clave, total_tipo in calc.por_tipo().items():
+        tk.Label(
+            ventana,
+            text=f"{NOMBRES_TIPO.get(clave, clave)}: {total_tipo:.2f} kg CO2e",
+            bg="white", font=("Arial", 11)
+        ).pack(pady=1)
 
-    # Gráfica sencilla con Canvas
-    grafica = tk.Canvas(
-        ventana, width=550, height=180,
-        bg="white", highlightthickness=0
-    )
-    grafica.pack()
+    # Botones para abrir gráficas de Matplotlib y generar el reporte
+    frame_graficas = tk.Frame(ventana, bg="white")
+    frame_graficas.pack(pady=15)
 
-    if totales:
-        maximo = max(totales.values())
+    def abrir_grafica_departamentos():
+        try:
+            figura = grafica_departamentos(empresa_actual, mostrar=False)
+            mostrar_figura(figura, "Gráfica por departamento")
+        except ValueError as e:
+            messagebox.showerror("Error", str(e))
 
-        for i, (dep, total) in enumerate(totales.items()):
-            y = 10 + i * 35
+    def abrir_grafica_tipos():
+        try:
+            figura = grafica_tipos(empresa_actual, mostrar=False)
+            mostrar_figura(figura, "Gráfica por tipo")
+        except ValueError as e:
+            messagebox.showerror("Error", str(e))
 
-            if y + 25 > 180:
-                break
+    def guardar_reporte():
+        ruta = filedialog.asksaveasfilename(
+            title="Guardar reporte",
+            defaultextension=".txt",
+            initialfile="reporte_carbono.txt",
+            filetypes=[("Archivo de texto", "*.txt")]
+        )
+        if not ruta:
+            return  # el usuario canceló
+        try:
+            GeneradorReportes(empresa_actual).guardar_txt(ruta)
+            messagebox.showinfo("Reporte", f"Reporte guardado en:\n{ruta}")
+        except ValueError as e:
+            messagebox.showerror("Error", str(e))
 
-            ancho = int((total / maximo) * 300)
+    tk.Button(
+        frame_graficas,
+        text="Gráfica por departamento",
+        width=24,
+        command=abrir_grafica_departamentos
+    ).grid(row=0, column=0, padx=10)
 
-            grafica.create_text(
-                5, y + 10, text=dep, anchor="w"
-            )
-            grafica.create_rectangle(
-                140, y, 140 + ancho, y + 20,
-                fill=azul
-            )
-            grafica.create_text(
-                150 + ancho, y + 10,
-                text=f"{total:.1f}", anchor="w"
-            )
+    tk.Button(
+        frame_graficas,
+        text="Gráfica por tipo",
+        width=24,
+        command=abrir_grafica_tipos
+    ).grid(row=0, column=1, padx=10)
+
+    tk.Button(
+        frame_graficas,
+        text="Generar reporte .txt",
+        width=24,
+        command=guardar_reporte
+    ).grid(row=0, column=2, padx=10)
 
     boton_menu()
+
 
 # PANTALLA 5: RECOMENDACIONES
 def recomendaciones():
     limpiar()
     titulo("RECOMENDACIONES")
 
+    calc = CalculadoraHuella(empresa_actual)
+    total_emisiones = calc.total()
+
     tk.Label(
-        ventana, text="Lista de consejos:",
+        ventana,
+        text=f"Análisis de reducción para {empresa_actual.nombre}:",
         font=("Arial", 14, "bold"),
         fg=oscuro, bg="white"
     ).pack(pady=15)
 
-    consejos = [
-        "1. Apagar luces y equipos que no se utilicen.",
-        "2. Reducir el consumo de gasolina y diesel.",
-        "3. Separar y reciclar los residuos.",
-        "4. Promover el ahorro de energía en la empresa."
-    ]
+    # Las recomendaciones salen de AsesorReduccion (patrón Strategy), igual que en la consola
+    asesor = AsesorReduccion(empresa_actual)
+    tipo = asesor.tipo_mayor()
+    if total_emisiones == 0 or tipo is None:
+        mensajes = [
+            "No hay emisiones registradas todavía. Registra actividades o carga una empresa desde la base de datos para generar recomendaciones."
+        ]
+    else:
+        mensajes = [
+            f"Huella total actual: {total_emisiones:.2f} kg CO2e.",
+            f"Tu mayor fuente de emisiones es: {NOMBRES_TIPO.get(tipo, tipo)} "
+            f"({calc.por_tipo()[tipo]:.2f} kg CO2e). Consejos:",
+        ]
+        mensajes += [f"• {consejo}" for consejo in asesor.recomendaciones()]
 
-    for consejo in consejos:
-        tk.Label(
-            ventana, text=consejo,
-            font=("Arial", 12),
-            bg="white", fg=oscuro,
-            wraplength=650
-        ).pack(pady=15)
+    for msg in mensajes:
+        if msg:
+            tk.Label(
+                ventana, text=msg,
+                font=("Arial", 12),
+                bg="white", fg=oscuro,
+                wraplength=650
+            ).pack(pady=12)
 
     boton_menu()
 
-# Iniciar programa
-menu()
-ventana.mainloop()
+
+def cerrar_ventana():
+    db.cerrar()
+    ventana.destroy()
+
+
+ventana.protocol("WM_DELETE_WINDOW", cerrar_ventana)
+
+
+if __name__ == "__main__":
+    menu()
+    ventana.mainloop()

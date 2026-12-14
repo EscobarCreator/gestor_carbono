@@ -73,3 +73,30 @@ def test_cargar_empresa_que_no_existe(tmp_path):
     db.cerrar()
 
     assert len(cargada.departamentos) == 0
+
+
+# Un departamento sin actividades también se debe guardar (Sprint 3)
+def test_guardar_departamento_vacio(tmp_path):
+    empresa = crear_empresa_ejemplo()
+    empresa.agregar_departamento(Departamento("Compras"))
+
+    db = GestorDB(tmp_path / "prueba.db")
+    db.guardar_empresa(empresa)
+    cargada = db.cargar_empresa("EcoMex")
+    db.cerrar()
+
+    compras = cargada.buscar_departamento("Compras")
+    assert compras is not None
+    assert len(compras.actividades) == 0
+
+
+# Guardar dos veces no debe duplicar los departamentos
+def test_guardar_dos_veces_no_duplica_departamentos(tmp_path):
+    db = GestorDB(tmp_path / "prueba.db")
+    empresa = crear_empresa_ejemplo()
+    db.guardar_empresa(empresa)
+    db.guardar_empresa(empresa)
+    cargada = db.cargar_empresa("EcoMex")
+    db.cerrar()
+
+    assert len(cargada.departamentos) == 2

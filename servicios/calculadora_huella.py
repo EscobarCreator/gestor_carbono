@@ -5,6 +5,9 @@ Sprint: 2
 """
 
 
+import math
+
+
 class CalculadoraHuella:
     """Calcula la huella de una empresa por departamento, por tipo y total."""
 
@@ -29,8 +32,11 @@ class CalculadoraHuella:
 
     def departamento_mayor(self):
         mayor = None
+        mayor_emisiones = 0.0
         for depto in self._empresa.departamentos:
-            if mayor is None or depto.calcular_emisiones() > mayor.calcular_emisiones():
+            emisiones = depto.calcular_emisiones()
+            if emisiones > mayor_emisiones and not math.isclose(emisiones, mayor_emisiones, abs_tol=1e-9):
+                mayor_emisiones = emisiones
                 mayor = depto
         return mayor
 
