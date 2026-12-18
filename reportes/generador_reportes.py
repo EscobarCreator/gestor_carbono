@@ -24,6 +24,12 @@ class GeneradorReportes:
     }
 
     def __init__(self, empresa, fecha=None):
+        """Inicializa el generador de reportes para la empresa indicada.
+
+        Parámetros:
+            empresa: Instancia de Empresa cuyos datos se incluirán en el reporte.
+            fecha: Fecha opcional (datetime.date) para el encabezado; si es None usa la de hoy.
+        """
         # fecha es opcional: sirve para que las pruebas usen una fecha fija
         self._empresa = empresa
         self._calculadora = CalculadoraHuella(empresa)

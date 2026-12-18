@@ -26,6 +26,14 @@ COLORES_TIPO = {
 
 
 def _nueva_figura(tamano, mostrar):
+    """Crea una figura de Matplotlib con pyplot si se va a mostrar o aislada si no.
+
+    Parámetros:
+        tamano: Tupla (ancho, alto) en pulgadas.
+        mostrar: Si es True usa plt.figure() para abrir ventana; si es False usa Figure().
+    Regresa:
+        Instancia de matplotlib.figure.Figure.
+    """
     if mostrar:
         import matplotlib.pyplot as plt  # solo la consola necesita pyplot
         return plt.figure(figsize=tamano)
@@ -33,6 +41,14 @@ def _nueva_figura(tamano, mostrar):
 
 
 def _terminar(figura, mostrar):
+    """Ajusta los márgenes de la figura y opcionalmente la muestra en pantalla.
+
+    Parámetros:
+        figura: Figura ya dibujada.
+        mostrar: Si es True llama a plt.show().
+    Regresa:
+        La misma figura lista para guardarse o incrustarse.
+    """
     figura.tight_layout()
     if mostrar:
         import matplotlib.pyplot as plt

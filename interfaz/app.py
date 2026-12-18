@@ -6,6 +6,7 @@ Se ejecuta con: python -m interfaz.app
 Usa las mismas clases y factores que el menú de consola (main.py).
 """
 
+import sqlite3
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
@@ -35,11 +36,13 @@ db = GestorDB()
 
 
 def limpiar():
+    """Elimina todos los widgets actuales de la ventana principal."""
     for elemento in ventana.winfo_children():
         elemento.destroy()
 
 
 def titulo(texto):
+    """Dibuja el encabezado principal de la pantalla actual."""
     tk.Label(
         ventana, text=texto,
         font=("Arial", 20, "bold"),
@@ -48,6 +51,7 @@ def titulo(texto):
 
 
 def boton_menu():
+    """Agrega un botón para regresar a la pantalla del menú principal."""
     tk.Button(
         ventana, text="Menú",
         width=15, command=menu
@@ -58,6 +62,7 @@ NOMBRES_TIPO = GeneradorReportes.NOMBRES_TIPO  # "ConsumoEnergetico" -> "Luz", e
 
 
 def obtener_nombres_departamentos():
+    """Regresa una lista con los nombres de los departamentos de la empresa activa."""
     return [d.nombre for d in empresa_actual.departamentos]
 
 
@@ -74,6 +79,7 @@ def mostrar_figura(figura, titulo_ventana):
 
 # PANTALLA 1: MENÚ
 def menu():
+    """Muestra la pantalla del menú principal con navegación y botones de base de datos."""
     limpiar()
     titulo("MENÚ")
 
@@ -109,16 +115,20 @@ def menu():
     frame_db.pack(pady=15)
 
     def guardar_bd():
+        """Guarda los datos de la empresa activa en carbono.db."""
         try:
             db.guardar_empresa(empresa_actual)
             messagebox.showinfo(
                 "Guardado",
                 f"Datos de '{empresa_actual.nombre}' guardados en carbono.db."
             )
+        except sqlite3.Error:
+            messagebox.showerror("Error", "No se pudieron guardar los datos en la base de datos")
         except Exception as e:
             messagebox.showerror("Error", str(e))
 
     def cargar_bd():
+        """Carga desde carbono.db los datos de la empresa activa previa confirmación."""
         global empresa_actual
         try:
             cargada = db.cargar_empresa(empresa_actual.nombre)
@@ -139,6 +149,8 @@ def menu():
                 f"Se cargó '{empresa_actual.nombre}' con {len(empresa_actual.departamentos)} departamento(s)."
             )
             menu()
+        except sqlite3.Error:
+            messagebox.showerror("Error", "No se pudieron cargar los datos de la base de datos")
         except ValueError as e:
             messagebox.showerror("Error", str(e))
         except Exception as e:
@@ -157,6 +169,7 @@ def menu():
 
 # PANTALLA 2: EMPRESA
 def empresa():
+    """Muestra la pantalla para editar el nombre de la empresa y agregar departamentos."""
     limpiar()
     titulo("INICIO / EMPRESA")
 
@@ -170,6 +183,7 @@ def empresa():
     entrada_nombre.pack(pady=8)
 
     def actualizar_nombre():
+        """Actualiza el nombre de la empresa activa conservando sus departamentos."""
         global empresa_actual
         try:
             nuevo_nombre = entrada_nombre.get().strip()
@@ -207,6 +221,7 @@ def empresa():
     entrada_departamento.pack(pady=8)
 
     def agregar():
+        """Valida y agrega un nuevo departamento a la empresa y a la lista visual."""
         try:
             nuevo = entrada_departamento.get().strip()
             if not nuevo:
@@ -231,6 +246,7 @@ def empresa():
 
 # PANTALLA 3: REGISTRAR ACTIVIDAD
 def actividad():
+    """Muestra el formulario para registrar una actividad emisora en un departamento."""
     limpiar()
     titulo("REGISTRAR ACTIVIDAD")
 
@@ -240,6 +256,7 @@ def actividad():
     formulario.pack(pady=5)
 
     def campo(texto, fila):
+        """Coloca la etiqueta de un campo en la fila indicada del formulario."""
         tk.Label(
             formulario, text=texto,
             bg="white", fg=oscuro
@@ -267,6 +284,7 @@ def actividad():
     combo_tipo.grid(row=2, column=1)
 
     def cambiar_tipos(event=None):
+        """Actualiza las opciones del selector de tipo según la clase elegida."""
         opciones = {
             "Luz": ["electricidad"],
             "Transporte": ["gasolina", "diesel"],
@@ -295,6 +313,7 @@ def actividad():
     etiqueta_total.pack(pady=15)
 
     def guardar():
+        """Valida el formulario, registra la actividad y actualiza el total mostrado."""
         nombre_dep = combo_departamento.get()
         clase = combo_clase.get()
         tipo = combo_tipo.get()
@@ -356,6 +375,7 @@ def actividad():
 
 # PANTALLA 4: RESULTADOS Y GRÁFICAS
 def resultados():
+    """Muestra los totales, desgloses, botones de gráficas y exportación a TXT."""
     limpiar()
     titulo("RESULTADOS")
 
@@ -425,6 +445,7 @@ def resultados():
     frame_graficas.pack(pady=15)
 
     def abrir_grafica_departamentos():
+        """Genera y muestra la gráfica de barras por departamento en una ventana hija."""
         try:
             figura = grafica_departamentos(empresa_actual, mostrar=False)
             mostrar_figura(figura, "Gráfica por departamento")
@@ -432,6 +453,7 @@ def resultados():
             messagebox.showerror("Error", str(e))
 
     def abrir_grafica_tipos():
+        """Genera y muestra la gráfica de pastel por tipo en una ventana hija."""
         try:
             figura = grafica_tipos(empresa_actual, mostrar=False)
             mostrar_figura(figura, "Gráfica por tipo")
@@ -439,6 +461,7 @@ def resultados():
             messagebox.showerror("Error", str(e))
 
     def guardar_reporte():
+        """Pide una ruta y guarda el reporte de la empresa en formato TXT."""
         ruta = filedialog.asksaveasfilename(
             title="Guardar reporte",
             defaultextension=".txt",
@@ -479,6 +502,7 @@ def resultados():
 
 # PANTALLA 5: RECOMENDACIONES
 def recomendaciones():
+    """Muestra las recomendaciones de reducción calculadas por AsesorReduccion."""
     limpiar()
     titulo("RECOMENDACIONES")
 
@@ -520,6 +544,7 @@ def recomendaciones():
 
 
 def cerrar_ventana():
+    """Cierra la conexión con la base de datos y destruye la ventana principal."""
     db.cerrar()
     ventana.destroy()
 

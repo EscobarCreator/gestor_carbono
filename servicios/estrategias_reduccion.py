@@ -22,6 +22,7 @@ class EstrategiaEnergia(EstrategiaReduccion):
     """Consejos para bajar el consumo eléctrico."""
 
     def recomendar(self):
+        """Regresa consejos para reducir el consumo de energía eléctrica."""
         return [
             "Cambiar a focos LED",
             "Apagar equipos al salir",
@@ -33,6 +34,7 @@ class EstrategiaTransporte(EstrategiaReduccion):
     """Consejos para bajar emisiones de transporte."""
 
     def recomendar(self):
+        """Regresa consejos para reducir las emisiones de transporte."""
         return [
             "Planear rutas más cortas",
             "Revisar presión de llantas y afinación",
@@ -44,6 +46,7 @@ class EstrategiaResiduos(EstrategiaReduccion):
     """Consejos para manejar mejor los residuos."""
 
     def recomendar(self):
+        """Regresa consejos para reducir y gestionar mejor los residuos."""
         return [
             "Separar basura",
             "Mandar cartón y papel a reciclaje",
@@ -55,6 +58,7 @@ class AsesorReduccion:
     """Elige qué estrategia aplicar según el tipo con más emisiones."""
 
     def __init__(self, empresa):
+        """Inicializa el asesor con la empresa, su calculadora y las tres estrategias."""
         self.empresa = empresa
         self.calculadora = CalculadoraHuella(empresa)
         self.estrategias = {

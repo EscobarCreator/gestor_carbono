@@ -6,6 +6,7 @@ Menú de consola: registrar actividades, ver la huella, guardar/cargar en SQLite
 recomendaciones (7), reporte .txt (8) y gráficas (9).
 """
 import os
+import sqlite3
 
 from modelos.empresa import Empresa
 from modelos.departamento import Departamento
@@ -17,6 +18,7 @@ from reportes.generador_reportes import GeneradorReportes
 
 
 def mostrar_menu():
+    """Imprime las opciones disponibles del menú de consola."""
     print()
     print("=" * 45)
     print("  GESTOR DE CARBONO CORPORATIVO")
@@ -34,6 +36,11 @@ def mostrar_menu():
 
 
 def pedir_numero(mensaje):
+    """Pide un número por consola y lo convierte a float.
+
+    Lanza:
+        ValueError: Si el texto ingresado no se puede convertir a número.
+    """
     texto = input(mensaje)
     try:
         return float(texto)
@@ -43,12 +50,18 @@ def pedir_numero(mensaje):
 
 
 def agregar_departamento(empresa):
+    """Pide el nombre y agrega un departamento nuevo a la empresa."""
     nombre = input("Nombre del departamento: ")
     empresa.agregar_departamento(Departamento(nombre))
     print("Departamento agregado.")
 
 
 def registrar_actividad(empresa):
+    """Pide los datos por consola y registra una actividad en un departamento existente.
+
+    Lanza:
+        ValueError: Si el departamento no existe o la clase de actividad no es válida.
+    """
     if len(empresa.departamentos) == 0:
         print("Primero agrega un departamento (opción 1).")
         return
@@ -59,7 +72,7 @@ def registrar_actividad(empresa):
         raise ValueError("No existe un departamento con ese nombre")
 
     print("Clase de actividad: 1) Luz  2) Transporte  3) Residuo")
-    clase = input("Elige una opción: ")
+    clase = input("Elige una opción: ").strip()
     descripcion = input("Descripción: ")
 
     if clase == "1":
@@ -81,6 +94,7 @@ def registrar_actividad(empresa):
 
 
 def ver_huella(empresa):
+    """Muestra en consola las emisiones desglosadas por departamento y por tipo."""
     calculadora = CalculadoraHuella(empresa)
 
     print("\nHuella por departamento:")
@@ -97,6 +111,7 @@ def ver_huella(empresa):
 
 
 def ver_total(empresa):
+    """Muestra en consola el total de emisiones y el departamento con mayor emisión."""
     calculadora = CalculadoraHuella(empresa)
     print(f"\nTotal de {empresa.nombre}: {calculadora.total():.1f} kg CO2e")
 
@@ -113,16 +128,40 @@ def ver_total(empresa):
 
 
 def guardar(empresa):
-    db = GestorDB()
-    db.guardar_empresa(empresa)
-    db.cerrar()
+    """Guarda los datos de la empresa en la base SQLite carbono.db.
+
+    Lanza:
+        ValueError: Si ocurre un error de SQLite al abrir o guardar la base de datos.
+    """
+    db = None
+    try:
+        db = GestorDB()
+        db.guardar_empresa(empresa)
+    except sqlite3.Error as error:
+        raise ValueError("No se pudieron guardar los datos en la base de datos") from error
+    finally:
+        if db is not None:
+            db.cerrar()
     print("Datos guardados en carbono.db")
 
 
 def cargar(empresa):
-    db = GestorDB()
-    cargada = db.cargar_empresa(empresa.nombre)
-    db.cerrar()
+    """Carga los datos guardados de la empresa desde SQLite.
+
+    Regresa:
+        La empresa cargada si tiene departamentos, o la empresa actual si no había datos.
+    Lanza:
+        ValueError: Si ocurre un error de SQLite o algún registro no es válido.
+    """
+    db = None
+    try:
+        db = GestorDB()
+        cargada = db.cargar_empresa(empresa.nombre)
+    except sqlite3.Error as error:
+        raise ValueError("No se pudieron cargar los datos de la base de datos") from error
+    finally:
+        if db is not None:
+            db.cerrar()
 
     if len(cargada.departamentos) == 0:
         print("No hay datos guardados de esta empresa.")
@@ -133,17 +172,24 @@ def cargar(empresa):
 
 
 def ver_recomendaciones(empresa):
+    """Imprime en consola las recomendaciones generadas por AsesorReduccion."""
     print(f"\nRecomendaciones para {empresa.nombre}:")
     for recomendacion in AsesorReduccion(empresa).recomendaciones():
         print(f"   - {recomendacion}")
 
 
 def generar_reporte(empresa, ruta="reporte_carbono.txt"):
+    """Genera y guarda el reporte de la empresa en un archivo de texto."""
     GeneradorReportes(empresa).guardar_txt(ruta)
     print(f"Reporte guardado en: {os.path.abspath(ruta)}")
 
 
 def ver_graficas(empresa):
+    """Permite elegir entre ver la gráfica por departamento o por tipo.
+
+    Lanza:
+        ValueError: Si la opción ingresada no es 1 ni 2.
+    """
     # Se importa aquí para que el menú abra aunque Matplotlib tarde en cargar
     from reportes.graficas import grafica_departamentos, grafica_tipos
 
@@ -158,6 +204,7 @@ def ver_graficas(empresa):
 
 
 def main():
+    """Ejecuta el ciclo principal interactivo del menú de consola."""
     nombre = input("Nombre de la empresa (Enter = EcoMex S.A.): ")
     if nombre.strip() == "":
         nombre = "EcoMex S.A."

@@ -15,6 +15,11 @@ class GestorDB:
     """Guarda y carga las actividades de una empresa en una base SQLite."""
 
     def __init__(self, ruta="carbono.db"):
+        """Abre la conexión SQLite y crea las tablas si no existen.
+
+        Parámetros:
+            ruta: Ruta del archivo de base de datos SQLite.
+        """
         # Abre la base de datos (si el archivo no existe, SQLite lo crea)
         self._conexion = sqlite3.connect(ruta)
 
@@ -40,6 +45,7 @@ class GestorDB:
         self._conexion.commit()
 
     def guardar_empresa(self, empresa):
+        """Reemplaza en una sola transacción los departamentos y actividades de la empresa."""
         # Todo el guardado va en una sola transacción: "with self._conexion"
         # confirma (commit) si todo sale bien y deshace (rollback) si algo
         # falla a la mitad, así nunca queda guardada solo una parte.
@@ -79,6 +85,11 @@ class GestorDB:
                     )
 
     def cargar_empresa(self, nombre):
+        """Reconstruye y regresa una Empresa con sus departamentos y actividades guardados.
+
+        Lanza:
+            ValueError: Si algún registro contiene un tipo de actividad no válido.
+        """
         # Crea una empresa nueva y la va llenando con lo que hay en la tabla
         empresa = Empresa(nombre)
 
@@ -124,5 +135,6 @@ class GestorDB:
         return empresa
 
     def cerrar(self):
+        """Cierra la conexión con la base de datos SQLite."""
         # Cierra la conexión con la base de datos
         self._conexion.close()

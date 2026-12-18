@@ -135,12 +135,27 @@ _cajas = {}
 
 
 def alto_de(estereotipo, atributos, metodos):
+    """Calcula la altura de la caja de una clase según sus renglones.
+
+    Parámetros:
+        estereotipo: Texto como "abstract" o "módulo", o None si no lleva.
+        atributos: Lista de líneas de atributos.
+        metodos: Lista de líneas de métodos.
+    Regresa:
+        Altura en unidades del dibujo.
+    """
     renglones = (1 if estereotipo else 0) + 1 + len(atributos) + len(metodos)
     extra = 0.9 if atributos else 0.4
     return renglones * ALTO_RENGLON + extra + 0.8
 
 
 def dibujar_clase(ax, nombre):
+    """Dibuja la caja UML de una clase y guarda su posición en _cajas.
+
+    Parámetros:
+        ax: Ejes de Matplotlib donde se dibuja.
+        nombre: Clave de la clase en CLASES.
+    """
     x, y_arriba, ancho, color, estereotipo, atributos, metodos = CLASES[nombre]
     alto = alto_de(estereotipo, atributos, metodos)
     _cajas[nombre] = (x, y_arriba - alto, ancho, alto)
@@ -173,6 +188,11 @@ def dibujar_clase(ax, nombre):
 
 
 def punto(ancla):
+    """Convierte un ancla (clase, lado, valor) en coordenadas (x, y).
+
+    Regresa:
+        Tupla (x, y) sobre el borde de la caja.
+    """
     nombre, lado, valor = ancla
     x, y, ancho, alto = _cajas[nombre]
     if lado == "arriba":
@@ -214,6 +234,12 @@ def marcador(ax, punta, desde, forma):
 
 
 def dibujar_relacion(ax, relacion):
+    """Dibuja una línea de relación UML con su marcador y sus etiquetas.
+
+    Parámetros:
+        ax: Ejes de Matplotlib donde se dibuja.
+        relacion: Tupla (tipo, origen, destino, intermedios, etiquetas).
+    """
     tipo, origen, destino, intermedios, etiquetas = relacion
     p_origen, p_destino = punto(origen), punto(destino)
     ruta = [p_origen] + list(intermedios) + [p_destino]
@@ -233,6 +259,11 @@ def dibujar_relacion(ax, relacion):
 
 
 def generar(ruta_salida):
+    """Dibuja el diagrama completo y lo guarda como imagen PNG.
+
+    Regresa:
+        La misma ruta de salida donde se guardó el archivo.
+    """
     fig = plt.figure(figsize=(17, 12.6), dpi=150)
     ax = fig.add_axes([0.0, 0.0, 1.0, 0.955])
     ax.set_xlim(0, ANCHO_FIG)
