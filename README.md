@@ -87,10 +87,12 @@ gestor_carbono/
 │   └── graficas.py               barras por departamento y pastel por tipo
 ├── interfaz/app.py               ventana con Tkinter
 ├── tests/                        pruebas con Pytest
-└── docs/                         UML (uml_sprint3.png y su fuente uml_sprint3.py), factores y bocetos
+└── docs/                         documentación técnica, UML (uml_sprint3.png y su fuente uml_sprint3.py), factores y bocetos
 ```
 
 Para volver a dibujar el UML después de cambiar clases: `python docs/uml_sprint3.py`.
+
+Para mantener o extender el código, consulta [`docs/DOCUMENTACION_TECNICA.md`](docs/DOCUMENTACION_TECNICA.md): módulos, flujos, persistencia, manejo de errores, pruebas y cómo agregar un tipo de actividad o una estrategia. Todos los módulos, clases y funciones tienen docstring.
 
 ## Configuración
 
@@ -98,7 +100,7 @@ No hay archivos de configuración ni claves. La base `carbono.db` y el reporte `
 
 ## API
 
-El proyecto no expone una API, por lo que no aplica documentación de API.
+El proyecto no expone una API web. La referencia de las clases y funciones internas está en la sección 6 de [`docs/DOCUMENTACION_TECNICA.md`](docs/DOCUMENTACION_TECNICA.md) y en los docstrings del código.
 
 ## Limitaciones conocidas
 
@@ -108,6 +110,7 @@ El proyecto no expone una API, por lo que no aplica documentación de API.
 - El RFC de la empresa no se guarda en la base de datos; al cargar se busca la empresa por su nombre exacto.
 - No se pueden editar ni borrar actividades o departamentos ya registrados (hay que volver a capturar y guardar).
 - Las recomendaciones son consejos fijos según el tipo que más emite; no calculan cuánto se reduciría.
+- La lista completa de limitaciones (L-01 a L-11), con lo que ve el usuario en cada caso de error, está en `docs/DOCUMENTACION_TECNICA.md`.
 - En consola, si la clase de actividad no es válida, el programa pide la descripción antes de mostrar el error.
 
 ## Cómo trabajamos en GitHub
